@@ -17,3 +17,6 @@ function(add_unity_test name)
 endfunction()
 
 add_unity_test(test_smoke)
+add_unity_test(test_ota_rules
+    SOURCES ${CMAKE_CURRENT_LIST_DIR}/../../components/ota_rules/ota_rules.c
+    INCLUDES ${CMAKE_CURRENT_LIST_DIR}/../../components/ota_rules/include)
