@@ -18,9 +18,10 @@ menu "esp32-air-flash"
 
     config AIRFLASH_LED_GPIO
         int "Addressable LED GPIO"
+        default 8 if IDF_TARGET_ESP32C3
         default 48
         help
-            ESP32-S3-DevKitC-1 v1.0 uses GPIO48, v1.1 uses GPIO38.
+            ESP32-S3-DevKitC-1 v1.0 uses GPIO48, v1.1 uses GPIO38; ESP32-C3-DevKitM-1 uses GPIO8.
 
     config AIRFLASH_SELF_TEST_FAIL
         bool "Never mark this image valid (rollback test)"
