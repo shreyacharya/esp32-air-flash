@@ -27,6 +27,10 @@ EXIT_OK, EXIT_NOT_FOUND, EXIT_REJECTED, EXIT_ROLLED_BACK, EXIT_NO_RETURN = 0, 2,
 class BoardUnreachable(Exception):
     """No HTTP answer from the board."""
 
+    def __init__(self, message: str, timed_out: bool = False):
+        super().__init__(message)
+        self.timed_out = timed_out   # connected but no answer: busy, not missing
+
 
 def bump_version(version_file: Path) -> str:
     """Increase the patch number in version.txt and return the new version."""
@@ -54,9 +58,16 @@ def _request(host: str, method: str, path: str, body: bytes | None = None,
              headers: dict | None = None, timeout: float = CONNECT_TIMEOUT_S) -> tuple[int, dict]:
     conn = http.client.HTTPConnection(host, timeout=timeout)
     try:
+        conn.connect()
+    except (OSError, http.client.HTTPException) as exc:
+        conn.close()
+        raise BoardUnreachable(str(exc)) from exc   # nobody there
+    try:
         conn.request(method, path, body=body, headers=headers or {})
         response = conn.getresponse()
         data = response.read()
+    except TimeoutError as exc:   # connected, but no answer: the board is busy
+        raise BoardUnreachable(str(exc), timed_out=True) from exc
     except (OSError, http.client.HTTPException) as exc:
         raise BoardUnreachable(str(exc)) from exc
     finally:
@@ -81,7 +92,7 @@ def upload(host: str, image: bytes, token: str) -> tuple[int, dict]:
 
 
 def wait_for_new_boot(host: str, uptime_before: int, upload_s: float, timeout_s: float,
-                      poll_s: float, expected: str) -> tuple[int, str]:
+                      poll_s: float, expected: str, old_slot: str | None) -> tuple[int, str]:
     """Poll /version until the board has restarted and settled. Returns (exit code, message)."""
     deadline = time.monotonic() + timeout_s
     went_away = False
@@ -98,6 +109,8 @@ def wait_for_new_boot(host: str, uptime_before: int, upload_s: float, timeout_s:
             last = info
             if info.get("version") != expected:
                 return EXIT_ROLLED_BACK, f"rolled back: still running {info.get('version')}"
+            if old_slot is not None and info.get("partition") == old_slot:
+                return EXIT_ROLLED_BACK, f"rolled back: still on {old_slot} (the new image did not start)"
             if info.get("state") == "valid":
                 return EXIT_OK, ""
         time.sleep(poll_s)
@@ -145,7 +158,10 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         before = get_version(args.host)
-    except BoardUnreachable:
+    except BoardUnreachable as exc:
+        if exc.timed_out:
+            return fail(EXIT_NOT_FOUND, f"board at {args.host} is busy or not responding "
+                                        "(another upload running?); try again in a few seconds")
         return fail(EXIT_NOT_FOUND, f"board not found at {args.host}; is it on Wi-Fi? try --host <ip>")
 
     version_file = project / "version.txt"
@@ -166,7 +182,7 @@ def main(argv: list[str] | None = None) -> int:
         return fail(EXIT_REJECTED, f"board refused the upload ({status}): {reply.get('error', 'no reason given')}")
 
     code, message = wait_for_new_boot(args.host, int(before.get("uptime_s", 0)), upload_s,
-                                      args.timeout, args.poll, expected)
+                                      args.timeout, args.poll, expected, before.get("partition"))
     if code != EXIT_OK:
         return fail(code, message)
     total_s = time.monotonic() - start

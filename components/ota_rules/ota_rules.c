@@ -39,13 +39,25 @@ ota_verdict_t ota_check_request(const ota_request_t *req)
     return OTA_OK;
 }
 
-ota_verdict_t ota_check_header(const uint8_t *first, size_t len, uint16_t chip_id)
+ota_verdict_t ota_check_header(const uint8_t *first, size_t len, uint16_t chip_id, const char *project_name)
 {
     if (first == NULL || len < OTA_HEADER_MIN_LEN || first[0] != OTA_IMAGE_MAGIC) {
         return OTA_ERR_BAD_IMAGE;
     }
     uint16_t image_chip = (uint16_t)(first[OTA_CHIP_ID_OFFSET] | (first[OTA_CHIP_ID_OFFSET + 1u] << 8));
-    return image_chip == chip_id ? OTA_OK : OTA_ERR_BAD_IMAGE;
+    if (image_chip != chip_id) {
+        return OTA_ERR_BAD_IMAGE;
+    }
+    const uint8_t *desc = &first[OTA_APP_DESC_OFFSET];
+    uint32_t magic = (uint32_t)desc[0] | ((uint32_t)desc[1] << 8) | ((uint32_t)desc[2] << 16) | ((uint32_t)desc[3] << 24);
+    if (magic != OTA_APP_DESC_MAGIC) {
+        return OTA_ERR_BAD_IMAGE;
+    }
+    /* Only this project's firmware can take the next update over Wi-Fi: anything else
+     * (an IDF example, say) would need the cable again. */
+    char name[OTA_PROJECT_NAME_LEN + 1u] = { 0 };
+    memcpy(name, &first[OTA_PROJECT_NAME_OFFSET], OTA_PROJECT_NAME_LEN);
+    return project_name != NULL && strcmp(name, project_name) == 0 ? OTA_OK : OTA_ERR_BAD_IMAGE;
 }
 
 int ota_http_status(ota_verdict_t v)
@@ -68,7 +80,7 @@ const char *ota_verdict_text(ota_verdict_t v)
     case OTA_ERR_TOKEN:     return "bad token";
     case OTA_ERR_NO_LENGTH: return "Content-Length required";
     case OTA_ERR_TOO_BIG:   return "image larger than the OTA slot";
-    case OTA_ERR_BAD_IMAGE: return "not an app image for this chip";
+    case OTA_ERR_BAD_IMAGE: return "not an esp32-air-flash image for this chip";
     case OTA_ERR_BUSY:      return "upload already in progress";
     default:                return "unknown error";
     }

@@ -17,6 +17,7 @@ class FakeBoard:
         self.reboot_delay_s = 0.3
         self.version_after_reboot = None  # None: the version the PC expects is not known here
         self.state_after_reboot = "valid"
+        self.same_slot_after_reboot = False   # True: the bootloader went back to the old slot
         self.boot_time = time.monotonic() - 100.0   # has been up 100 s
         self.down_until = 0.0
         self.uploads = []
@@ -41,7 +42,8 @@ class FakeBoard:
         self.boot_time = self.down_until
         if self.version_after_reboot is not None:
             self.version = self.version_after_reboot
-        self.partition = "ota_1" if self.partition == "ota_0" else "ota_0"
+        if not self.same_slot_after_reboot:
+            self.partition = "ota_1" if self.partition == "ota_0" else "ota_0"
         self.state = self.state_after_reboot
 
     def _handler(self):
@@ -89,7 +91,7 @@ class FakeBoard:
                     self._json(401, {"ok": False, "error": "bad token"})
                     return
                 if board.fail_status is not None:
-                    self._json(board.fail_status, {"ok": False, "error": "not an app image for this chip"})
+                    self._json(board.fail_status, {"ok": False, "error": "not an esp32-air-flash image for this chip"})
                     return
                 board.uploads.append(body)
                 self._json(200, {"ok": True, "bytes": len(body), "ms": 10})

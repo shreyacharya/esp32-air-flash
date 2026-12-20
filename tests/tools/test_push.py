@@ -50,7 +50,7 @@ def test_rejected_image_exit_3(project, capsys):
     with FakeBoard() as board:
         board.fail_status = 400
         assert run(project, board.host) == 3
-    assert "not an app image for this chip" in capsys.readouterr().err
+    assert "not an esp32-air-flash image for this chip" in capsys.readouterr().err
 
 
 def test_unreachable_host_fails_fast(project, capsys):
@@ -68,6 +68,23 @@ def test_rollback_reported_as_failure(project, capsys):
         board.version_after_reboot = "0.1.2"   # came back with the old image
         assert run(project, board.host) == 4
     assert "rolled back: still running 0.1.2" in capsys.readouterr().err
+
+
+def test_rollback_with_same_version_reported_as_failure(project, capsys):
+    with FakeBoard(version="0.1.3") as board:   # pushing the same version again, without --bump
+        board.same_slot_after_reboot = True       # new image crashed: back on the old slot
+        assert run(project, board.host) == 4
+    assert "rolled back: still on ota_0" in capsys.readouterr().err
+
+
+def test_board_not_answering_is_not_called_missing(project, capsys):
+    with socket.socket() as s:   # accepts connections, never answers: busy with another upload
+        s.bind(("127.0.0.1", 0))
+        s.listen(4)
+        port = s.getsockname()[1]
+        assert run(project, f"127.0.0.1:{port}") == 2
+    err = capsys.readouterr().err
+    assert "busy or not responding" in err
 
 
 def test_board_never_returns_exit_5(project, capsys):
