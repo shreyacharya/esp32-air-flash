@@ -13,6 +13,7 @@
 
 static ota_request_t req;
 static uint8_t header[OTA_HEADER_MIN_LEN];
+#define PROJECT "esp32-air-flash"
 
 void setUp(void)
 {
@@ -21,6 +22,11 @@ void setUp(void)
     header[0] = OTA_IMAGE_MAGIC;
     header[OTA_CHIP_ID_OFFSET] = CHIP_S3;
     header[OTA_CHIP_ID_OFFSET + 1] = 0;
+    header[OTA_APP_DESC_OFFSET + 0] = 0x32;   /* ESP_APP_DESC_MAGIC_WORD 0xABCD5432, little-endian */
+    header[OTA_APP_DESC_OFFSET + 1] = 0x54;
+    header[OTA_APP_DESC_OFFSET + 2] = 0xCD;
+    header[OTA_APP_DESC_OFFSET + 3] = 0xAB;
+    memcpy(&header[OTA_PROJECT_NAME_OFFSET], PROJECT, sizeof PROJECT);
 }
 
 void tearDown(void) {}
@@ -80,27 +86,40 @@ static void second_upload_while_busy_rejected(void)
     TEST_ASSERT_EQUAL(OTA_ERR_BUSY, ota_check_request(&req));
 }
 
-static void header_ok_s3(void) { TEST_ASSERT_EQUAL(OTA_OK, ota_check_header(header, sizeof header, CHIP_S3)); }
+static void header_ok_s3(void) { TEST_ASSERT_EQUAL(OTA_OK, ota_check_header(header, sizeof header, CHIP_S3, PROJECT)); }
 
 static void header_wrong_magic_rejected(void)
 {
     header[0] = 0x7F;
-    TEST_ASSERT_EQUAL(OTA_ERR_BAD_IMAGE, ota_check_header(header, sizeof header, CHIP_S3));
+    TEST_ASSERT_EQUAL(OTA_ERR_BAD_IMAGE, ota_check_header(header, sizeof header, CHIP_S3, PROJECT));
 }
 
 static void header_wrong_chip_rejected(void)
 {
     header[OTA_CHIP_ID_OFFSET] = CHIP_C3;
-    TEST_ASSERT_EQUAL(OTA_ERR_BAD_IMAGE, ota_check_header(header, sizeof header, CHIP_S3));
+    TEST_ASSERT_EQUAL(OTA_ERR_BAD_IMAGE, ota_check_header(header, sizeof header, CHIP_S3, PROJECT));
     header[OTA_CHIP_ID_OFFSET] = CHIP_S3;
     header[OTA_CHIP_ID_OFFSET + 1] = 1;   /* high byte counts too: 0x0109 */
-    TEST_ASSERT_EQUAL(OTA_ERR_BAD_IMAGE, ota_check_header(header, sizeof header, CHIP_S3));
+    TEST_ASSERT_EQUAL(OTA_ERR_BAD_IMAGE, ota_check_header(header, sizeof header, CHIP_S3, PROJECT));
 }
 
 static void header_too_short_rejected(void)
 {
-    TEST_ASSERT_EQUAL(OTA_ERR_BAD_IMAGE, ota_check_header(header, OTA_HEADER_MIN_LEN - 1u, CHIP_S3));
-    TEST_ASSERT_EQUAL(OTA_ERR_BAD_IMAGE, ota_check_header(NULL, 0, CHIP_S3));
+    TEST_ASSERT_EQUAL(OTA_ERR_BAD_IMAGE, ota_check_header(header, OTA_HEADER_MIN_LEN - 1u, CHIP_S3, PROJECT));
+    TEST_ASSERT_EQUAL(OTA_ERR_BAD_IMAGE, ota_check_header(NULL, 0, CHIP_S3, PROJECT));
+}
+
+static void header_other_project_rejected(void)
+{
+    /* e.g. an IDF example built for the S3: it could not take the next update over Wi-Fi */
+    memcpy(&header[OTA_PROJECT_NAME_OFFSET], "simple_ota\0\0\0\0\0\0", 16);
+    TEST_ASSERT_EQUAL(OTA_ERR_BAD_IMAGE, ota_check_header(header, sizeof header, CHIP_S3, PROJECT));
+}
+
+static void header_without_app_descriptor_rejected(void)
+{
+    header[OTA_APP_DESC_OFFSET] = 0x00;
+    TEST_ASSERT_EQUAL(OTA_ERR_BAD_IMAGE, ota_check_header(header, sizeof header, CHIP_S3, PROJECT));
 }
 
 static void status_codes(void)
@@ -112,7 +131,7 @@ static void status_codes(void)
     TEST_ASSERT_EQUAL_INT(400, ota_http_status(OTA_ERR_BAD_IMAGE));
     TEST_ASSERT_EQUAL_INT(409, ota_http_status(OTA_ERR_BUSY));
     TEST_ASSERT_EQUAL_STRING("bad token", ota_verdict_text(OTA_ERR_TOKEN));
-    TEST_ASSERT_EQUAL_STRING("not an app image for this chip", ota_verdict_text(OTA_ERR_BAD_IMAGE));
+    TEST_ASSERT_EQUAL_STRING("not an esp32-air-flash image for this chip", ota_verdict_text(OTA_ERR_BAD_IMAGE));
     TEST_ASSERT_EQUAL_STRING("upload already in progress", ota_verdict_text(OTA_ERR_BUSY));
 }
 
@@ -131,6 +150,8 @@ int main(void)
     RUN_TEST(header_wrong_magic_rejected);
     RUN_TEST(header_wrong_chip_rejected);
     RUN_TEST(header_too_short_rejected);
+    RUN_TEST(header_other_project_rejected);
+    RUN_TEST(header_without_app_descriptor_rejected);
     RUN_TEST(status_codes);
     return UNITY_END();
 }

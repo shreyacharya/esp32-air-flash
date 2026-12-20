@@ -18,8 +18,10 @@ keeps running and booting the old image.
 
 1. The PC sends `POST /update` with the token and the image.
 2. Before writing anything, the board checks: no other upload running, the token, the
-   length (must fit the slot), and the first 16 bytes (magic byte `0xE9`, and the chip id
-   for this chip, so an ESP32-C3 image is refused by an ESP32-S3).
+   length (must fit the slot), and the first 112 bytes: magic byte `0xE9`, the chip id
+   (an ESP32-C3 image is refused by an ESP32-S3), and the app descriptor's project name
+   (only esp32-air-flash firmware is accepted, because anything else could not take the
+   next update over Wi-Fi).
 3. The image is streamed into the other slot in 4 KB pieces. Sequential writes erase the
    flash just ahead of the data, so there is no long erase at the start.
 4. `esp_ota_end` checks the image checksum and SHA-256. Only then does `otadata` point the
@@ -31,9 +33,17 @@ keeps running and booting the old image.
 ```
 written ──► NEW ──boot──► PENDING_VERIFY ──Wi-Fi + server up──► VALID   (kept)
                                 │
-                                ├─ 30 s without "healthy" ──► INVALID ──► old image boots
+                                ├─ 30 s without "healthy" ──► INVALID (or restart) ──► old image boots
                                 └─ crash / reset while pending ──► ABORTED ──► old image boots
 ```
+
+On the first update after a cable flash, otadata does not yet know the old slot is good,
+so ESP-IDF refuses to mark the new image invalid; the board then simply restarts, and the
+bootloader marks the unconfirmed image ABORTED and boots the old one.
+
+One upload at a time: the board's HTTP server handles one request at a time, so a second
+push during an upload gets no answer until the first finishes; push.py reports it as
+"busy or not responding".
 
 The new firmware counts as healthy only once it joined Wi-Fi and its upload server runs:
 an image that cannot do that would lock the board out of cable-free updates, so it is

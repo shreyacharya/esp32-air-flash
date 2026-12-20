@@ -149,7 +149,7 @@ static esp_err_t update_handler(httpd_req_t *req)
         error = "connection lost";
         goto fail;
     }
-    verdict = ota_check_header(chunk, (size_t)n, CONFIG_IDF_FIRMWARE_CHIP_ID);
+    verdict = ota_check_header(chunk, (size_t)n, CONFIG_IDF_FIRMWARE_CHIP_ID, esp_app_get_description()->project_name);
     if (verdict != OTA_OK) {
         status = ota_http_status(verdict);
         error = ota_verdict_text(verdict);

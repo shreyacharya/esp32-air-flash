@@ -50,9 +50,9 @@ python tools/push.py --host 192.168.1.50    # if esp32-ota.local does not resolv
 | Exit | Meaning |
 |---|---|
 | 0 | new version running and marked valid |
-| 2 | board not found |
-| 3 | upload refused (token, size, wrong chip) |
-| 4 | rolled back to the old version |
+| 2 | board not found, or busy with another upload |
+| 3 | upload refused (token, size, not an esp32-air-flash image for this chip) |
+| 4 | rolled back to the old version or slot |
 | 5 | board did not come back, or the new image stayed on trial |
 
 The board also answers `curl http://esp32-ota.local/version`.

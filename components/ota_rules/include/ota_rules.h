@@ -10,7 +10,11 @@
 #include <stdint.h>
 
 #define OTA_IMAGE_MAGIC        0xE9u   /* first byte of every ESP-IDF app image */
-#define OTA_HEADER_MIN_LEN     16u     /* bytes needed to read magic and chip id */
+#define OTA_HEADER_MIN_LEN     112u    /* image header + app descriptor up to the end of project_name */
+#define OTA_APP_DESC_OFFSET    32u     /* esp_app_desc_t follows the image and segment headers */
+#define OTA_APP_DESC_MAGIC     0xABCD5432u
+#define OTA_PROJECT_NAME_OFFSET 80u    /* esp_app_desc_t.project_name */
+#define OTA_PROJECT_NAME_LEN   32u
 #define OTA_CHIP_ID_OFFSET     12u     /* esp_image_header_t.chip_id, little-endian */
 
 typedef enum {
@@ -33,8 +37,9 @@ typedef struct {
 /** Checks in order: busy, token, length, size. */
 ota_verdict_t ota_check_request(const ota_request_t *req);
 
-/** first: the first bytes of the body; chip_id: ESP_CHIP_ID_* of this chip (S3 = 9, C3 = 5). */
-ota_verdict_t ota_check_header(const uint8_t *first, size_t len, uint16_t chip_id);
+/** first: the first bytes of the body; chip_id: ESP_CHIP_ID_* of this chip (S3 = 9, C3 = 5);
+ *  project_name: the image must be built from this project (its app descriptor says so). */
+ota_verdict_t ota_check_header(const uint8_t *first, size_t len, uint16_t chip_id, const char *project_name);
 
 /** HTTP status for a verdict: 200, 401, 411, 413, 400, 409. */
 int ota_http_status(ota_verdict_t v);

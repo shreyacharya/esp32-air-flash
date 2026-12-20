@@ -6,6 +6,7 @@
 #include "health.h"
 
 #include "esp_log.h"
+#include "esp_system.h"
 #include "esp_ota_ops.h"
 #include "esp_timer.h"
 
@@ -23,7 +24,12 @@ static void on_rollback_timeout(void *arg)
 {
     (void)arg;
     ESP_LOGE(TAG, "not healthy after %u ms: rolling back", (unsigned)HEALTH_TIMEOUT_MS);
-    esp_ota_mark_app_invalid_rollback_and_reboot();
+    esp_err_t err = esp_ota_mark_app_invalid_rollback_and_reboot();
+    /* Returns only when otadata knows no other valid slot, as on the first update after a
+     * cable flash. A plain restart still rolls back: the bootloader marks this pending
+     * image ABORTED and boots the old one. */
+    ESP_LOGW(TAG, "rollback call returned %s: restarting", esp_err_to_name(err));
+    esp_restart();
 }
 
 void health_start(void)
