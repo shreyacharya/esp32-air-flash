@@ -1,0 +1,29 @@
+menu "esp32-air-flash"
+
+    config AIRFLASH_WIFI_SSID
+        string "Wi-Fi SSID"
+        default ""
+        help
+            Set it in sdkconfig.defaults.local (never committed).
+
+    config AIRFLASH_WIFI_PASSWORD
+        string "Wi-Fi password"
+        default ""
+
+    config AIRFLASH_OTA_TOKEN
+        string "Upload token (X-OTA-Token header)"
+        default ""
+        help
+            An empty token rejects every upload.
+
+    config AIRFLASH_LED_GPIO
+        int "Addressable LED GPIO"
+        default 48
+        help
+            ESP32-S3-DevKitC-1 v1.0 uses GPIO48, v1.1 uses GPIO38.
+
+    config AIRFLASH_SELF_TEST_FAIL
+        bool "Never mark this image valid (rollback test)"
+        default n
+
+endmenu

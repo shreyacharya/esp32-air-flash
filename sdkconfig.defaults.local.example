@@ -1,0 +1,4 @@
+# Copy to sdkconfig.defaults.local (git-ignored) and fill in.
+CONFIG_AIRFLASH_WIFI_SSID="your-network"
+CONFIG_AIRFLASH_WIFI_PASSWORD="your-password"
+CONFIG_AIRFLASH_OTA_TOKEN="a-long-random-string"
